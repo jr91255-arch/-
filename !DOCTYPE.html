@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我受夠了！辦公桌清空大作戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;700&display=swap');
+        body { font-family: 'Noto Serif TC', serif; background-color: #fcfbf7; }
+        .item-locked { opacity: 0.3; filter: grayscale(1); }
+        .item-unlocked { opacity: 1; filter: grayscale(0); transition: all 0.5s ease; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-4 md:p-8">
+
+    <!-- Header Navigation -->
+    <header class="flex justify-between items-center mb-8 max-w-4xl mx-auto w-full">
+        <button onclick="confirmReset()" class="text-stone-500 hover:text-stone-800 text-sm font-bold border border-stone-300 px-4 py-2 rounded-full transition hover:bg-stone-100">重置儀式</button>
+        <button onclick="showArchive()" class="text-stone-500 hover:text-stone-800 text-sm font-bold border border-stone-300 px-4 py-2 rounded-full transition hover:bg-stone-100">查看已蒐集</button>
+    </header>
+
+    <main class="max-w-4xl mx-auto w-full flex flex-col items-center">
+        <h1 class="text-3xl md:text-5xl font-bold text-stone-800 mb-2">我受夠了！辦公桌清空大作戰</h1>
+        <p class="text-stone-500 mb-8 italic">這間公司，謝謝不聯絡。辦公桌空了，心也自由了。</p>
+        
+        <div class="w-full bg-stone-100 h-4 rounded-full overflow-hidden mb-8 shadow-inner">
+            <div id="progress-bar" class="h-full bg-stone-800 w-0 transition-all duration-500"></div>
+        </div>
+
+        <button id="main-btn" onclick="collectNext()" class="w-full md:w-auto px-12 py-4 bg-stone-800 text-white font-bold rounded-full hover:bg-black transition-all active:scale-95 shadow-xl text-lg mb-12">
+            我受夠了，移除一件物品
+        </button>
+
+        <div id="grid" class="grid grid-cols-4 md:grid-cols-6 gap-3 w-full">
+            <!-- Items rendered via JS -->
+        </div>
+    </main>
+
+    <!-- Unified Modal -->
+    <div id="modal" class="hidden fixed inset-0 bg-stone-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white p-8 rounded-3xl max-w-lg w-full shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-stone-400 hover:text-stone-800 text-2xl">&times;</button>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-8 bg-stone-800 text-white px-6 py-3 rounded-full shadow-lg z-50">已複製到剪貼簿！</div>
+
+    <script>
+        const itemsData = [
+            { id: 1, name: '仙人掌', emoji: '🌵', quote: '刺的是它，其實是我每天忍氣吞聲的心情。', action: '丟掉它。未來，心裡不再有刺，只有花。' },
+            { id: 2, name: '馬克杯', emoji: '☕', quote: '喝完這杯，還是覺得人生很苦。', action: '把杯子帶回家種花。以後想喝水，我會用雙手捧。' },
+            { id: 3, name: '訂書機', emoji: '📎', quote: '訂住的是文件，困住的是我。', action: '把它鎖進櫃子。從今天起，我不再被誰給「訂住」。' },
+            { id: 4, name: '月曆', emoji: '🗓️', quote: '每一天的紅字，都提醒我離自由還有多遠。', action: '撕掉最後一頁。時間，從此只為了我自己走。' },
+            { id: 5, name: '筆記本', emoji: '📓', quote: '上面寫滿了別人的夢想，卻沒有一頁屬於我。', action: '闔上它。這是最後一頁，接下來的書名，叫「自由」。' },
+            { id: 6, name: '耳機', emoji: '🎧', quote: '與世界隔絕，是這裡唯一的救贖。', action: '拿下耳機。我要聽這城市的風聲，而不是主管的碎念。' },
+            { id: 7, name: '原子筆', emoji: '🖊️', quote: '簽了太多不情願的字。', action: '沒收它。我的未來，我自己決定要寫什麼。' },
+            { id: 8, name: '水壺', emoji: '💧', quote: '喝再多水，也滋潤不了乾涸的靈魂。', action: '空掉水壺。我要去尋找一片綠洲，而不只是求生存。' },
+            { id: 9, name: '檯燈', emoji: '💡', quote: '照亮了加班的深夜，卻照不亮前途。', action: '熄燈。黑夜過後，迎接我的是真正的晨曦。' },
+            { id: 10, name: '便利貼', emoji: '📝', quote: '貼滿了待辦事項，像是一道道催命符。', action: '撕掉碎紙。待辦事項完成：離職。' },
+            { id: 11, name: '滑鼠', emoji: '🖱️', quote: '點了幾萬下，生活卻沒什麼改變。', action: '放下滑鼠。這一次，我選擇點選「離開」。' },
+            { id: 12, name: '小盆栽', emoji: '🌿', quote: '連它都在枯萎，我還在堅持什麼？', action: '放生它。萬物皆有時，我的職涯亦然。' },
+            { id: 13, name: '充電線', emoji: '🔌', quote: '纏繞不清，像極了這份工作。', action: '拔除插頭。我也該拔掉這份無謂的消耗了。' },
+            { id: 14, name: '眼鏡', emoji: '👓', quote: '看清楚了現實，反而更想離開。', action: '摘下眼鏡。霧濛濛的遠方，才是我嚮往的自由。' },
+            { id: 15, name: '護手霜', emoji: '🧴', quote: '擦再多，也掩蓋不了歲月的流逝。', action: '丟棄。雙手本就該用來擁抱世界，而非處理文件。' },
+            { id: 16, name: '剪刀', emoji: '✂️', quote: '想剪斷這一切連結。', action: '剪斷。這是我這輩子，剪得最果斷的一刀。' },
+            { id: 17, name: '迴紋針', emoji: '🖇️', quote: '我們都被鎖在這個體系裡了。', action: '散開。重獲自由的迴紋針，回到原本的直線。' },
+            { id: 18, name: '膠帶', emoji: '🎞️', quote: '想把自己封印起來，然後消失。', action: '不封了。撕開偽裝，我只想裸奔向自由。' },
+            { id: 19, name: '手機架', emoji: '📱', quote: '支撐著手機，卻沒人撐著我。', action: '撤除。我不用再為了誰的訊息而活了。' },
+            { id: 20, name: '抱枕或椅墊', emoji: '🪑', quote: '這張椅墊，承載了多少過勞的脊椎。', action: '丟掉它。以後的生活，我不用再為了遷就誰而屈就自己。' },
+            { id: 21, name: '計算機', emoji: '🧮', quote: '算了一輩子的帳，卻沒算到自己的幸福。', action: '清零。幸福的價值，無法用數字加總。' },
+            { id: 22, name: '面紙', emoji: '🧻', quote: '擦掉的，是昨天不小心落下的眼淚。', action: '清空。以後的淚水，只為感動而流。' },
+            { id: 23, name: '桌面小玩具', emoji: '🧸', quote: '這是我為了應付無聊，買給自己的童年。', action: '帶走。謝謝你陪我熬過這麼多無聊的午後。' },
+            { id: 24, name: '備用拖鞋', emoji: '🩴', quote: '踩著它，以為能走得舒服一點。', action: '換上。這雙鞋，終於能帶我踏出這道門。' },
+            { id: 25, name: '鏡子', emoji: '🪞', quote: '看著這張疲憊的臉，覺得陌生。', action: '遮住。鏡中的我，值得擁有更好的笑容。' },
+            { id: 26, name: '私房書', emoji: '📖', quote: '在沒人看見的時候，這是我的避難所。', action: '闔上。真正的世界，在辦公室門外。' },
+            { id: 27, name: '幸運御守', emoji: '🎐', quote: '求了神，卻沒求到這份工作適合我。', action: '摘下。準備好掌握自己的運氣。' },
+            { id: 28, name: '外套毯子', emoji: '🧥', quote: '蓋住它，就蓋住那種莫名其妙的冷氣壓。', action: '收起。我的溫度，我自己給。' },
+            { id: 29, name: '小零食', emoji: '🍬', quote: '含在嘴裡甜甜的，卻填不滿工作的空虛。', action: '吃完。最後的甜味，接下來生活會更精彩。' }
+        ];
+        const nameplate = { id: 30, name: '名牌', emoji: '🪪', quote: '這個名字，在這裡一點價值都沒有。', action: '取下名牌。沒有了這個稱謂，我才是真實的我。' };
+
+        let gameState = {
+            unlockedIds: JSON.parse(localStorage.getItem('unlocked')) || [],
+            sequence: JSON.parse(localStorage.getItem('sequence')) || []
+        };
+
+        function init() {
+            if (gameState.sequence.length === 0) {
+                const shuffled = [...itemsData].sort(() => Math.random() - 0.5);
+                gameState.sequence = [...shuffled, nameplate];
+                localStorage.setItem('sequence', JSON.stringify(gameState.sequence));
+            }
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            const progress = (gameState.unlockedIds.length / 30) * 100;
+            document.getElementById('progress-bar').style.width = progress + '%';
+            
+            gameState.sequence.forEach(item => {
+                const isUnlocked = gameState.unlockedIds.includes(item.id);
+                const el = document.createElement('div');
+                el.className = `p-4 border rounded-xl flex flex-col items-center justify-center cursor-pointer transition ${isUnlocked ? 'bg-white shadow-md item-unlocked' : 'bg-stone-50 item-locked border-stone-200'}`;
+                el.onclick = () => isUnlocked ? showDetail(item) : null;
+                el.innerHTML = `<span class="text-3xl mb-2">${isUnlocked ? item.emoji : '🔒'}</span><span class="text-xs text-stone-600">${isUnlocked ? item.name : '???'}</span>`;
+                grid.appendChild(el);
+            });
+        }
+
+        function collectNext() {
+            if (gameState.unlockedIds.length >= 30) { showResignationLetter(); return; }
+            const nextItem = gameState.sequence[gameState.unlockedIds.length];
+            gameState.unlockedIds.push(nextItem.id);
+            localStorage.setItem('unlocked', JSON.stringify(gameState.unlockedIds));
+            renderGrid();
+            showDetail(nextItem);
+        }
+
+        function showDetail(item) {
+            document.getElementById('modal-body').innerHTML = `
+                <div class="text-center">
+                    <div class="text-6xl mb-4">${item.emoji}</div>
+                    <h2 class="text-2xl font-bold mb-2">${item.name}</h2>
+                    <p class="text-stone-500 italic mb-6">「${item.quote}」</p>
+                    <div class="bg-stone-100 p-4 rounded-xl text-stone-800 font-bold mb-6">${item.action}</div>
+                    <div class="flex gap-2">
+                        <button onclick="shareItem('${item.name}')" class="flex-1 py-3 bg-stone-200 text-stone-800 rounded-full font-bold">分享心情</button>
+                        <button onclick="closeModal()" class="flex-1 py-3 bg-stone-800 text-white rounded-full">繼續</button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function showArchive() {
+            const unlockedItems = gameState.sequence.filter(i => gameState.unlockedIds.includes(i.id));
+            let html = '<h2 class="text-xl font-bold mb-4">收藏庫</h2><div class="grid grid-cols-4 gap-2">';
+            unlockedItems.forEach(i => html += `<div class="bg-stone-100 p-2 rounded text-center text-sm">${i.emoji} ${i.name}</div>`);
+            html += unlockedItems.length === 0 ? '<p class="text-stone-400">目前尚無收藏。</p>' : '';
+            html += '</div>';
+            document.getElementById('modal-body').innerHTML = html;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function confirmReset() {
+            document.getElementById('modal-body').innerHTML = `
+                <h3 class="text-xl font-bold mb-4">確定重置？</h3>
+                <p class="mb-6">所有進度將歸零，此動作無法復原。</p>
+                <div class="flex gap-2">
+                    <button onclick="resetGame()" class="flex-1 py-3 bg-red-600 text-white rounded-full">確認重置</button>
+                    <button onclick="closeModal()" class="flex-1 py-3 bg-stone-200 text-stone-800 rounded-full">取消</button>
+                </div>
+            `;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function resetGame() {
+            localStorage.clear();
+            location.reload();
+        }
+
+        function shareItem(name) {
+            const text = `我正在進行離職前的斷捨離儀式。剛拿走了我的「${name}」。這間公司，謝謝不聯絡。 #離職 #斷捨離 #清空辦公桌`;
+            navigator.clipboard.writeText(text);
+            const toast = document.getElementById('toast');
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2000);
+        }
+
+        function showResignationLetter() {
+            document.getElementById('modal-body').innerHTML = `
+                <h3 class="text-2xl font-bold mb-4">遞出離職單</h3>
+                <select id="resignation-reason" class="w-full p-3 border rounded-xl mb-4">
+                    <option>個人生涯規劃</option><option>薪資無法養活自己</option><option>追求生活平衡</option><option>受夠了這一切</option>
+                </select>
+                <div id="signature-pad" class="border-2 border-dashed border-stone-300 h-24 mb-4 flex items-center justify-center text-stone-400 cursor-pointer italic" onclick="alert('畫板功能待開發，請直接按下遞出')">
+                    (簽名區，滑鼠揮灑你的決心)
+                </div>
+                <div class="text-left bg-stone-50 p-4 rounded-xl text-stone-600 mb-6 italic">
+                    致 主管：<br>因 <span id="reason-text">__________</span>，我決定離職。這段日子到此為止，我們後會無期。
+                </div>
+                <button onclick="location.reload()" class="w-full py-3 bg-stone-800 text-white rounded-full">遞出離職單</button>
+            `;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+        init();
+    </script>
+</body>
+</html>
